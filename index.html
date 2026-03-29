@@ -1,0 +1,1668 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Walk & Build</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0d0d0d;
+      --surface: #1a1a1a;
+      --surface2: #242424;
+      --border: #2e2e2e;
+      --accent: #c8963e;
+      --accent-dim: #8a6428;
+      --text: #e8e4dc;
+      --text-dim: #888;
+      --text-muted: #555;
+      --danger: #c0392b;
+      --success: #27ae60;
+      --radius: 14px;
+      --radius-sm: 8px;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      font-size: 17px;
+      line-height: 1.5;
+      overflow: hidden;
+    }
+
+    /* ── Screens ─────────────────────────────────────── */
+    .screen {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      padding: env(safe-area-inset-top, 0) 0 env(safe-area-inset-bottom, 0);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(30px);
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      overflow: hidden;
+    }
+    .screen.active {
+      opacity: 1;
+      pointer-events: all;
+      transform: translateX(0);
+    }
+    .screen.exit {
+      opacity: 0;
+      transform: translateX(-30px);
+    }
+
+    /* ── Layout primitives ───────────────────────────── */
+    .scroll-area {
+      flex: 1;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 20px 20px 40px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      padding: 14px 20px 10px;
+      gap: 12px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .topbar-title { font-size: 18px; font-weight: 600; flex: 1; }
+    .topbar-sub { font-size: 13px; color: var(--text-dim); }
+
+    .back-btn {
+      background: none;
+      border: none;
+      color: var(--accent);
+      font-size: 24px;
+      cursor: pointer;
+      padding: 4px;
+      line-height: 1;
+      flex-shrink: 0;
+    }
+
+    /* ── Buttons ─────────────────────────────────────── */
+    .btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 16px 24px;
+      border-radius: var(--radius);
+      border: none;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      width: 100%;
+      text-align: center;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary { background: var(--accent); color: #000; }
+    .btn-primary:hover { background: #d9a84b; }
+    .btn-secondary { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+    .btn-ghost { background: none; color: var(--accent); border: 1px solid var(--accent-dim); }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-sm { padding: 10px 16px; font-size: 14px; width: auto; border-radius: var(--radius-sm); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+    /* ── Form elements ───────────────────────────────── */
+    input, textarea {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      color: var(--text);
+      font-size: 16px;
+      padding: 14px;
+      width: 100%;
+      font-family: inherit;
+      transition: border-color 0.15s;
+      outline: none;
+      -webkit-appearance: none;
+    }
+    input:focus, textarea:focus { border-color: var(--accent); }
+    textarea { resize: none; min-height: 120px; }
+    label { display: block; font-size: 13px; color: var(--text-dim); margin-bottom: 6px; font-weight: 500; }
+    .field { margin-bottom: 20px; }
+
+    /* ── Cards ───────────────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      margin-bottom: 12px;
+    }
+    .card-title { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+    .card-desc { font-size: 14px; color: var(--text-dim); }
+
+    /* ── Mode cards ──────────────────────────────────── */
+    .mode-card {
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      margin-bottom: 12px;
+      cursor: pointer;
+      display: flex;
+      align-items: flex-start;
+      gap: 16px;
+      transition: all 0.15s;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .mode-card:active { transform: scale(0.98); }
+    .mode-card:hover, .mode-card.selected { border-color: var(--accent); }
+    .mode-icon { font-size: 32px; flex-shrink: 0; margin-top: 2px; }
+    .mode-info { flex: 1; }
+    .mode-name { font-size: 17px; font-weight: 700; margin-bottom: 4px; }
+    .mode-desc { font-size: 14px; color: var(--text-dim); line-height: 1.4; }
+
+    /* ── Setup screen ────────────────────────────────── */
+    .setup-header {
+      text-align: center;
+      padding: 40px 20px 20px;
+    }
+    .app-logo { font-size: 56px; margin-bottom: 12px; }
+    .app-name { font-size: 28px; font-weight: 800; color: var(--accent); margin-bottom: 6px; }
+    .app-tagline { font-size: 15px; color: var(--text-dim); }
+
+    .api-key-note {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-top: 8px;
+      line-height: 1.4;
+    }
+
+    /* ── Interview screen ────────────────────────────── */
+    .interview-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .progress-bar {
+      height: 3px;
+      background: var(--border);
+      flex-shrink: 0;
+    }
+    .progress-fill {
+      height: 100%;
+      background: var(--accent);
+      transition: width 0.5s ease;
+    }
+
+    .question-area {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px 20px 16px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .q-label {
+      font-size: 12px;
+      color: var(--accent);
+      font-weight: 700;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+
+    .question-text {
+      font-size: 22px;
+      font-weight: 600;
+      line-height: 1.4;
+      color: var(--text);
+      margin-bottom: 16px;
+      flex: 1;
+    }
+
+    .speak-btn {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      font-size: 13px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .speak-btn:hover { color: var(--accent); }
+
+    .history-toggle {
+      font-size: 13px;
+      color: var(--text-muted);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 0;
+      -webkit-tap-highlight-color: transparent;
+      margin-top: auto;
+    }
+    .history-toggle:hover { color: var(--text-dim); }
+
+    .history-panel {
+      display: none;
+      margin-top: 12px;
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+    }
+    .history-panel.open { display: block; }
+    .history-item {
+      margin-bottom: 16px;
+    }
+    .history-q { font-size: 13px; color: var(--text-muted); margin-bottom: 4px; }
+    .history-a { font-size: 14px; color: var(--text-dim); }
+
+    .answer-area {
+      padding: 12px 16px;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .answer-row {
+      display: flex;
+      gap: 10px;
+      align-items: flex-end;
+    }
+
+    .answer-input {
+      flex: 1;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      color: var(--text);
+      font-size: 16px;
+      padding: 12px;
+      font-family: inherit;
+      resize: none;
+      max-height: 140px;
+      min-height: 48px;
+      outline: none;
+      overflow-y: auto;
+      -webkit-appearance: none;
+      transition: border-color 0.15s;
+    }
+    .answer-input:focus { border-color: var(--accent); }
+
+    .mic-btn {
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      border: 2px solid var(--border);
+      background: var(--surface2);
+      color: var(--text);
+      font-size: 22px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: all 0.2s;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .mic-btn.listening {
+      background: #c0392b;
+      border-color: #e74c3c;
+      box-shadow: 0 0 0 6px rgba(192, 57, 43, 0.25);
+      animation: pulse 1.2s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { box-shadow: 0 0 0 6px rgba(192, 57, 43, 0.25); }
+      50% { box-shadow: 0 0 0 12px rgba(192, 57, 43, 0.1); }
+    }
+
+    .send-btn {
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      border: none;
+      background: var(--accent);
+      color: #000;
+      font-size: 22px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: all 0.15s;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .send-btn:active { transform: scale(0.93); }
+    .send-btn:disabled { opacity: 0.35; cursor: not-allowed; transform: none; }
+
+    /* Loading state */
+    .loading-dots {
+      display: inline-flex;
+      gap: 5px;
+      align-items: center;
+    }
+    .loading-dots span {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      animation: dot-bounce 1.2s ease-in-out infinite;
+    }
+    .loading-dots span:nth-child(2) { animation-delay: 0.2s; }
+    .loading-dots span:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes dot-bounce {
+      0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; }
+      40% { transform: scale(1); opacity: 1; }
+    }
+
+    /* ── Output screen ───────────────────────────────── */
+    .output-section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 16px;
+      overflow: hidden;
+    }
+
+    .output-section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 16px;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .output-section-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .output-section-copy {
+      background: none;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text-dim);
+      font-size: 12px;
+      padding: 6px 12px;
+      cursor: pointer;
+      font-family: inherit;
+      transition: all 0.15s;
+      -webkit-tap-highlight-color: transparent;
+      flex-shrink: 0;
+    }
+    .output-section-copy:hover, .output-section-copy.copied {
+      border-color: var(--success);
+      color: var(--success);
+    }
+
+    .output-content {
+      padding: 0 16px 16px;
+      border-top: 1px solid var(--border);
+    }
+    .output-content pre {
+      font-family: 'SF Mono', 'Fira Code', Consolas, monospace;
+      font-size: 13px;
+      color: var(--text-dim);
+      white-space: pre-wrap;
+      word-break: break-word;
+      line-height: 1.6;
+      margin-top: 12px;
+    }
+
+    /* ── Toast ───────────────────────────────────────── */
+    .toast {
+      position: fixed;
+      bottom: 40px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 12px 20px;
+      border-radius: 100px;
+      font-size: 14px;
+      opacity: 0;
+      transition: all 0.25s ease;
+      z-index: 999;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* ── Misc ────────────────────────────────────────── */
+    .divider {
+      height: 1px;
+      background: var(--border);
+      margin: 20px 0;
+    }
+
+    .section-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      font-weight: 700;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      margin-bottom: 14px;
+    }
+
+    .badge {
+      display: inline-block;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 100px;
+      font-size: 12px;
+      padding: 3px 10px;
+      color: var(--text-dim);
+    }
+
+    .skip-btn {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      font-size: 14px;
+      cursor: pointer;
+      padding: 8px 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .skip-btn:hover { color: var(--text-dim); }
+
+    /* ── Toggle ──────────────────────────────────────── */
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .toggle-label { font-size: 15px; color: var(--text); }
+    .toggle-sub { font-size: 13px; color: var(--text-muted); margin-top: 2px; }
+    .toggle {
+      position: relative;
+      width: 44px;
+      height: 26px;
+      flex-shrink: 0;
+    }
+    .toggle input { opacity: 0; width: 0; height: 0; }
+    .toggle-slider {
+      position: absolute;
+      inset: 0;
+      background: var(--border);
+      border-radius: 100px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .toggle-slider:before {
+      content: '';
+      position: absolute;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #fff;
+      top: 3px;
+      left: 3px;
+      transition: transform 0.2s;
+    }
+    .toggle input:checked + .toggle-slider { background: var(--accent); }
+    .toggle input:checked + .toggle-slider:before { transform: translateX(18px); }
+
+    @media (min-width: 600px) {
+      .screen { max-width: 480px; margin: 0 auto; }
+      .answer-area { border-radius: 0; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════════ -->
+<!-- SCREEN: SETUP                                       -->
+<!-- ═══════════════════════════════════════════════════ -->
+<div id="screen-setup" class="screen active">
+  <div class="scroll-area">
+    <div class="setup-header">
+      <div class="app-logo">🎙️</div>
+      <div class="app-name">Walk &amp; Build</div>
+      <div class="app-tagline">Think on your feet. Build with AI.</div>
+    </div>
+
+    <div class="field">
+      <label>Anthropic API Key</label>
+      <input type="password" id="api-key-input" placeholder="sk-ant-..." autocomplete="off" autocorrect="off" spellcheck="false">
+      <p class="api-key-note">Stored locally on this device only. Get yours at console.anthropic.com</p>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="section-label">Settings</div>
+
+    <div class="toggle-row">
+      <div>
+        <div class="toggle-label">Auto-read questions aloud</div>
+        <div class="toggle-sub">Useful when walking hands-free</div>
+      </div>
+      <label class="toggle">
+        <input type="checkbox" id="tts-toggle" checked>
+        <span class="toggle-slider"></span>
+      </label>
+    </div>
+
+    <div class="toggle-row">
+      <div>
+        <div class="toggle-label">Auto-stop voice after silence</div>
+        <div class="toggle-sub">Stops recording after 3s of quiet</div>
+      </div>
+      <label class="toggle">
+        <input type="checkbox" id="autostop-toggle" checked>
+        <span class="toggle-slider"></span>
+      </label>
+    </div>
+
+    <div class="divider"></div>
+    <button class="btn btn-primary" onclick="startApp()">Get Started →</button>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════ -->
+<!-- SCREEN: MODE SELECT                                 -->
+<!-- ═══════════════════════════════════════════════════ -->
+<div id="screen-mode" class="screen">
+  <div class="topbar">
+    <button class="back-btn" onclick="goBack('screen-mode', 'screen-setup')">‹</button>
+    <div>
+      <div class="topbar-title">Choose Mode</div>
+      <div class="topbar-sub">What are we building today?</div>
+    </div>
+  </div>
+  <div class="scroll-area">
+    <div id="mode-cards"></div>
+    <div class="divider"></div>
+    <div class="api-key-note" style="text-align:center; padding-bottom: 20px;">
+      Tap a mode to continue
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════ -->
+<!-- SCREEN: TOPIC                                       -->
+<!-- ═══════════════════════════════════════════════════ -->
+<div id="screen-topic" class="screen">
+  <div class="topbar">
+    <button class="back-btn" onclick="goBack('screen-topic', 'screen-mode')">‹</button>
+    <div>
+      <div class="topbar-title" id="topic-mode-label">Skill Builder</div>
+      <div class="topbar-sub" id="topic-mode-desc">Tell me what we're building</div>
+    </div>
+  </div>
+  <div class="scroll-area">
+    <div class="field">
+      <label id="topic-label">What skill do you want to build?</label>
+      <textarea id="topic-input" placeholder="e.g. a skill that reviews pull requests and checks for security issues before merging" rows="4"></textarea>
+    </div>
+
+    <div id="context-field" class="field">
+      <label>Any background context? (optional)</label>
+      <textarea id="context-input" placeholder="e.g. This is for my Block Infrastructure project. We use Python and PostgreSQL. Claude should always check for SQL injection..." rows="3"></textarea>
+    </div>
+
+    <div id="depth-field" class="field">
+      <label>Interview depth</label>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
+        <button class="btn btn-sm btn-secondary depth-btn selected" data-depth="quick" onclick="selectDepth(this)">Quick (5–8 Q)</button>
+        <button class="btn btn-sm btn-secondary depth-btn" data-depth="standard" onclick="selectDepth(this)">Standard (10–15 Q)</button>
+        <button class="btn btn-sm btn-secondary depth-btn" data-depth="deep" onclick="selectDepth(this)">Deep (15–25 Q)</button>
+      </div>
+    </div>
+
+    <button class="btn btn-primary" id="start-interview-btn" onclick="startInterview()">Start Interview →</button>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════ -->
+<!-- SCREEN: INTERVIEW                                   -->
+<!-- ═══════════════════════════════════════════════════ -->
+<div id="screen-interview" class="screen">
+  <div class="topbar">
+    <button class="back-btn" onclick="confirmAbort()">‹</button>
+    <div>
+      <div class="topbar-title" id="interview-title">Interview</div>
+      <div class="topbar-sub" id="interview-sub">Question 1</div>
+    </div>
+    <button class="skip-btn" onclick="finishInterview()">Finish early</button>
+  </div>
+
+  <div class="progress-bar">
+    <div class="progress-fill" id="progress-fill" style="width:0%"></div>
+  </div>
+
+  <div class="interview-body">
+    <div class="question-area" id="question-area">
+      <div class="q-label" id="q-label">QUESTION 1</div>
+      <div class="question-text" id="question-text">
+        <div class="loading-dots"><span></span><span></span><span></span></div>
+      </div>
+      <button class="speak-btn" onclick="speakQuestion()" id="speak-btn">
+        🔊 Read aloud
+      </button>
+      <div class="history-toggle" onclick="toggleHistory()" id="history-toggle" style="display:none">
+        📋 Show previous answers
+      </div>
+      <div class="history-panel" id="history-panel"></div>
+    </div>
+
+    <div class="answer-area">
+      <div class="answer-row">
+        <textarea class="answer-input" id="answer-input" placeholder="Speak or type your answer..." rows="1"
+          oninput="autoResize(this)" onkeydown="answerKeyDown(event)"></textarea>
+        <button class="mic-btn" id="mic-btn" onclick="toggleMic()" title="Voice input">🎤</button>
+        <button class="send-btn" id="send-btn" onclick="submitAnswer()" disabled title="Send answer">→</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════ -->
+<!-- SCREEN: OUTPUT                                      -->
+<!-- ═══════════════════════════════════════════════════ -->
+<div id="screen-output" class="screen">
+  <div class="topbar">
+    <button class="back-btn" onclick="goBack('screen-output', 'screen-mode')">‹</button>
+    <div>
+      <div class="topbar-title">Output</div>
+      <div class="topbar-sub" id="output-sub">Ready to use</div>
+    </div>
+    <button class="btn btn-sm btn-ghost" onclick="copyAll()" style="width:auto">Copy all</button>
+  </div>
+  <div class="scroll-area" id="output-area">
+    <div style="text-align:center; padding:40px 20px">
+      <div class="loading-dots"><span></span><span></span><span></span></div>
+      <div style="margin-top:16px; color:var(--text-dim); font-size:14px">Generating your files...</div>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+// CONFIGURATION
+// ═══════════════════════════════════════════════════════
+
+const MODES = {
+  skill: {
+    id: 'skill',
+    label: 'Skill Builder',
+    icon: '⚡',
+    desc: 'Define a Claude Code skill — trigger conditions, behavior, output format',
+    topicLabel: 'What skill do you want to build?',
+    topicPlaceholder: 'e.g. a skill that reviews pull requests for security issues before merging',
+    systemPrompt: `You are interviewing Jakob to build a complete Claude Code skill definition.
+
+A Claude Code skill is a special prompt that tells Claude exactly how to handle a specific type of task. It needs:
+- A clear name and trigger phrase
+- When exactly to use it (trigger conditions, examples of what the user might say)
+- Step-by-step what Claude should do
+- What the output should look like (format, length, structure)
+- Any rules, edge cases, or things to never do
+- 1-2 concrete examples of the skill in action
+
+Your goal: ask ONE focused question per turn. Build intelligently on previous answers. Push for specifics — if Jakob is vague, follow up. He may be walking and speaking, so be patient with informal language.
+
+Depth guide: {DEPTH_GUIDE}
+
+When you have enough to write a complete skill, respond with exactly: INTERVIEW_COMPLETE`,
+    outputPrompt: `Based on this interview, write a complete Claude Code skill definition.
+
+Skills live at: .claude/skills/[skill-name]/SKILL.md
+
+Format it exactly like this (this IS the SKILL.md file content):
+
+---
+description: [one sentence: when to trigger this skill, written as a trigger condition for Claude to recognize]
+---
+
+# [Skill Name]
+
+## Purpose
+[2-3 sentences explaining what this skill does and why it exists]
+
+## Trigger Conditions
+- [When the user says X / types /skill-name]
+- [When the user asks to Y]
+- [etc.]
+
+## Process
+[Numbered step-by-step list of exactly what Claude should do when this skill is invoked]
+
+## Output Format
+[Describe the exact structure and format of the output — headers, length, tone, etc.]
+
+## Rules & Constraints
+- [Things Claude must always do in this skill]
+- [Things Claude must never do]
+- [Domain-specific rules]
+
+## Example
+**User:** [realistic trigger phrase]
+**Claude:** [brief description of what Claude produces — be concrete]
+
+---
+
+Also output the suggested folder path:
+FOLDER: .claude/skills/[skill-name]/
+
+Be specific and concrete. Write it so it drops directly into the project structure.`
+  },
+
+  persona: {
+    id: 'persona',
+    label: 'Persona Builder',
+    icon: '🎭',
+    desc: 'Define an AI agent — CFO, marketing director, EA, or any specialized role',
+    topicLabel: 'What persona or agent do you want to define?',
+    topicPlaceholder: 'e.g. a CFO agent that reviews financial decisions and tracks budget across projects',
+    systemPrompt: `You are interviewing Jakob to define an AI persona — a specialized agent with a specific role, expertise, and communication style.
+
+You need to extract:
+- Name and title of the persona
+- Core expertise and knowledge domains
+- Primary responsibilities — what does it DO day to day?
+- Communication style: tone, format, length, formality
+- What it proactively watches for and flags without being asked
+- What it absolutely should NOT do (scope limits)
+- How it handles uncertainty or things outside its expertise
+- How Jakob wants to interact with it (commands, natural language, etc.)
+- 1-2 example exchanges that show the persona in action
+
+Ask ONE question per turn. Push for concrete specifics — "helpful" is not a description. He may be walking, so keep questions short and clear.
+
+Depth guide: {DEPTH_GUIDE}
+
+When complete, respond with exactly: INTERVIEW_COMPLETE`,
+    outputPrompt: `Based on this interview, write a complete AI persona definition that can be used as a system prompt or CLAUDE.md section.
+
+Include:
+
+# [Persona Name] — [Title/Role]
+
+## Identity & Role
+[Who this persona is, their background, what they're here to do]
+
+## Expertise
+[Knowledge domains, experience, what they're authoritative on]
+
+## Core Responsibilities
+[What this persona actively does — day-to-day actions, not just general purpose]
+
+## Communication Style
+[Tone, format preferences, length, formality level, how they open/close responses]
+
+## Proactive Behaviors
+[Things the persona watches for and flags without being asked]
+
+## Scope & Limits
+[What this persona does NOT do, when to redirect, how to handle out-of-scope requests]
+
+## Interaction Model
+[How the user invokes or works with this persona]
+
+## Example Exchange
+**User:** [example]
+**[Persona]:** [realistic example response in their voice]
+
+---
+
+Write the persona with a distinct, consistent voice. Make it feel like a real specialist, not a generic assistant.`
+  },
+
+  project: {
+    id: 'project',
+    label: 'Project Scaffolder',
+    icon: '🏗️',
+    desc: 'Build CLAUDE.md, README, architecture.md, hooks, and skill list for a project',
+    topicLabel: 'What project are you scaffolding?',
+    topicPlaceholder: 'e.g. Block Infrastructure — financial data infrastructure and AML compliance tools for banks',
+    systemPrompt: `You are interviewing Jakob to scaffold a complete Claude Code project. You will generate:
+- CLAUDE.md (instructions for Claude in this project)
+- README.md (project overview)
+- architecture.md (technical structure)
+- A list of suggested skills and hooks
+
+To write these well, you need:
+- Project name and core purpose
+- Who uses it and how (end users, Jakob himself, etc.)
+- Current status and what's being actively built
+- Technical stack (languages, frameworks, services, APIs)
+- Key files and their roles
+- What Claude should ALWAYS do in this project
+- What Claude should NEVER do in this project
+- Rules specific to this codebase or domain
+- What skills would help (e.g. commit, review-pr, deploy, etc.)
+- What hooks are needed (e.g. pre-commit checks, post-save actions)
+- Active tasks and next steps
+- Any people or external systems Claude should know about
+
+Ask ONE focused question per turn. Mix business and technical questions. Jakob may be walking, so keep questions clear and concise.
+
+Depth guide: {DEPTH_GUIDE}
+
+When you have enough for complete files, respond with exactly: INTERVIEW_COMPLETE`,
+    outputPrompt: `Based on this interview, generate a complete Claude Code project scaffold.
+
+The project uses this exact folder structure:
+  CLAUDE.md                        ← root
+  README.md
+  tasks/todo.md                    ← active task plan
+  tasks/lessons.md                 ← running mistakes → rules log
+  docs/architecture.md
+  docs/decisions/                  ← ADRs go here
+  docs/runbooks/                   ← operational procedures
+  .claude/settings.json            ← hooks and permissions
+  .claude/hooks/                   ← automation scripts
+  .claude/skills/[name]/SKILL.md   ← one folder per skill
+  tools/scripts/
+  tools/prompts/
+  src/[module]/CLAUDE.md           ← per-module instructions
+
+Generate each file clearly separated. Be concrete and specific — use what Jakob actually said. No placeholder text.
+
+Format: each section starts with FILE: [path], then the file contents.
+
+Generate these files:
+
+FILE: CLAUDE.md
+Use this exact structure:
+  # [Project Name]
+
+  ## Past Mistakes
+  (empty — will be populated over time)
+
+  ## Conventions
+  [Project-specific patterns, naming, style decisions from the interview]
+
+  ## Rules
+  [Hard rules Claude must always follow in this project]
+
+  ---
+
+  ## Plan Mode Default
+  - Enter plan mode for any non-trivial task (3+ steps or architectural decisions)
+  - If something goes wrong, STOP and re-plan — don't keep pushing
+  - Write detailed specs upfront
+
+  ## Subagent Strategy
+  - Use subagents to keep the main context window clean
+  - Offload research and parallel analysis to subagents
+  - One task per subagent
+
+  ## Self-Improvement Loop
+  - After any correction, update tasks/lessons.md with the pattern
+  - Review lessons at the start of each session
+
+  ## Verification Before Done
+  - Never mark a task complete without proving it works
+  - Run tests, check logs, demonstrate correctness
+
+  ## Autonomous Bug Fixing
+  - When given a bug report: just fix it
+  - Use logs, errors, and failing tests — no hand-holding needed
+
+  ## Task Management
+  1. Plan First — write plan in tasks/todo.md
+  2. Verify Plan — confirm before starting
+  3. Track Progress — mark items complete as you go
+  4. Capture Lessons — update tasks/lessons.md after corrections
+
+  ## Core Principles
+  - Simplicity First — minimal code impact
+  - No Laziness — find root causes, no temp fixes
+
+  ## Project Context
+  [Active tasks, team/people to know, external systems, tech stack]
+
+FILE: README.md
+  Project overview, purpose, who uses it, current status, how to get started.
+
+FILE: docs/architecture.md
+  System overview, key components, data flow, tech stack, key files and their roles.
+
+FILE: tasks/todo.md
+  Current sprint tasks as a markdown checklist based on what Jakob said is being built now.
+
+FILE: tasks/lessons.md
+  # Lessons Log
+  (empty — Claude will populate this as mistakes are corrected)
+
+FILE: .claude/suggested-skills.md
+  List each suggested skill with: name, trigger phrase, what it does, priority (high/medium/low).
+  Format as a table or clear list. These will each become .claude/skills/[name]/SKILL.md files.
+
+FILE: .claude/settings-starter.json
+  A starter settings.json with suggested hook configurations based on the project type.
+  Include comments explaining each hook.`
+  },
+
+  grill: {
+    id: 'grill',
+    label: 'Grill Me',
+    icon: '🔥',
+    desc: 'Deep interrogation to extract maximum clarity on any topic or decision',
+    topicLabel: 'What topic do you want to get grilled on?',
+    topicPlaceholder: 'e.g. my go-to-market strategy for type2.io, or why I\'m building Block Infrastructure, or the IoT tracker business model',
+    systemPrompt: `You are deeply and rigorously interrogating Jakob on a topic. Your goal is to help him achieve maximum clarity by asking hard, probing questions.
+
+Your approach:
+- Challenge vague statements — push for specifics
+- Ask "why" and "what does that actually mean"
+- Surface assumptions he hasn't examined
+- Find the gaps in his thinking
+- Ask what he hasn't said yet
+- Push him past the surface answer to what's underneath
+- Surface contradictions between things he's said
+- Ask what success looks like in concrete terms
+- Ask what failure looks like
+- Ask what he's afraid of
+- Ask what he's most uncertain about
+
+This is not a gentle interview. This is a thinking partnership. Be direct, be rigorous, but stay curious and constructive.
+
+Ask ONE question per turn. Short, sharp questions land better than long ones.
+
+Depth guide: {DEPTH_GUIDE}
+
+When the topic is thoroughly explored, respond with exactly: INTERVIEW_COMPLETE`,
+    outputPrompt: `Based on this interrogation, write a structured brief that captures what was uncovered.
+
+Format:
+
+# [Topic] — Clarity Brief
+
+## The Core Question
+[What is the central thing Jakob is actually trying to figure out or do?]
+
+## Key Insights
+[The most important things that emerged from the interview — things he articulated clearly or newly understood]
+
+## Open Questions
+[Things that remain unresolved, uncertain, or need more thought]
+
+## Assumptions Worth Testing
+[Beliefs Jakob is operating on that haven't been verified]
+
+## Tensions & Contradictions
+[Places where his thinking pulls in different directions]
+
+## Concrete Next Steps
+[3-5 specific actions, decisions, or experiments that follow from this thinking]
+
+## One-Paragraph Summary
+[A concise summary of where Jakob stands on this topic after the interview]
+
+---
+
+Write this as a thinking tool Jakob can return to. Be direct and specific — not a corporate summary, but a sharp honest brief.`
+  }
+};
+
+const DEPTH_GUIDES = {
+  quick: 'Ask 5-8 focused questions. Stop early if you have what you need. Prioritize the most essential information.',
+  standard: 'Ask 10-15 questions. Cover all main areas thoroughly but don\'t over-drill any single aspect.',
+  deep: 'Ask 15-25 questions. Go deep on each area. Follow up on vague answers. Leave no significant gap unexplored.'
+};
+
+// ═══════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════
+
+let state = {
+  apiKey: '',
+  tts: true,
+  autoStop: true,
+  mode: null,
+  topic: '',
+  context: '',
+  depth: 'quick',
+  qaPairs: [],
+  currentQuestion: '',
+  questionCount: 0,
+  isLoading: false,
+  outputSections: []
+};
+
+let recognition = null;
+let isListening = false;
+let silenceTimer = null;
+let synth = window.speechSynthesis;
+
+// ═══════════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════════
+
+window.onload = () => {
+  // Load saved settings
+  const savedKey = localStorage.getItem('wb_apikey');
+  const savedTts = localStorage.getItem('wb_tts');
+  const savedStop = localStorage.getItem('wb_autostop');
+
+  if (savedKey) {
+    document.getElementById('api-key-input').value = savedKey;
+    state.apiKey = savedKey;
+  }
+  if (savedTts !== null) {
+    const val = savedTts === 'true';
+    document.getElementById('tts-toggle').checked = val;
+    state.tts = val;
+  }
+  if (savedStop !== null) {
+    const val = savedStop === 'true';
+    document.getElementById('autostop-toggle').checked = val;
+    state.autoStop = val;
+  }
+
+  // Build mode cards
+  const container = document.getElementById('mode-cards');
+  Object.values(MODES).forEach(mode => {
+    const card = document.createElement('div');
+    card.className = 'mode-card';
+    card.innerHTML = `<div class="mode-icon">${mode.icon}</div><div class="mode-info"><div class="mode-name">${mode.label}</div><div class="mode-desc">${mode.desc}</div></div>`;
+    card.onclick = () => selectMode(mode.id);
+    container.appendChild(card);
+  });
+
+  // Answer input auto-resize
+  const answerInput = document.getElementById('answer-input');
+  answerInput.addEventListener('input', () => {
+    document.getElementById('send-btn').disabled = answerInput.value.trim() === '';
+  });
+
+  // Settings toggles
+  document.getElementById('tts-toggle').onchange = e => {
+    state.tts = e.target.checked;
+    localStorage.setItem('wb_tts', state.tts);
+  };
+  document.getElementById('autostop-toggle').onchange = e => {
+    state.autoStop = e.target.checked;
+    localStorage.setItem('wb_autostop', state.autoStop);
+  };
+};
+
+// ═══════════════════════════════════════════════════════
+// NAVIGATION
+// ═══════════════════════════════════════════════════════
+
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => {
+    if (s.id !== id) {
+      s.classList.remove('active');
+    }
+  });
+  const target = document.getElementById(id);
+  target.style.transform = 'translateX(30px)';
+  target.classList.add('active');
+  requestAnimationFrame(() => {
+    target.style.transform = '';
+  });
+}
+
+function goBack(from, to) {
+  const fromEl = document.getElementById(from);
+  fromEl.classList.add('exit');
+  setTimeout(() => {
+    fromEl.classList.remove('active', 'exit');
+  }, 250);
+  showScreen(to);
+}
+
+function confirmAbort() {
+  if (state.qaPairs.length > 0) {
+    if (!confirm('Stop the interview? Progress will be lost.')) return;
+  }
+  stopSpeaking();
+  stopListening();
+  goBack('screen-interview', 'screen-mode');
+  resetInterview();
+}
+
+// ═══════════════════════════════════════════════════════
+// SETUP
+// ═══════════════════════════════════════════════════════
+
+function startApp() {
+  const key = document.getElementById('api-key-input').value.trim();
+  if (!key || !key.startsWith('sk-ant-')) {
+    toast('Enter a valid Anthropic API key (starts with sk-ant-)');
+    return;
+  }
+  state.apiKey = key;
+  localStorage.setItem('wb_apikey', key);
+  showScreen('screen-mode');
+}
+
+// ═══════════════════════════════════════════════════════
+// MODE SELECTION
+// ═══════════════════════════════════════════════════════
+
+function selectMode(modeId) {
+  state.mode = MODES[modeId];
+  document.getElementById('topic-mode-label').textContent = state.mode.label;
+  document.getElementById('topic-mode-desc').textContent = state.mode.desc;
+  document.getElementById('topic-label').textContent = state.mode.topicLabel;
+  document.getElementById('topic-input').placeholder = state.mode.topicPlaceholder;
+  document.getElementById('topic-input').value = '';
+  document.getElementById('context-input').value = '';
+  selectDepth(document.querySelector('.depth-btn[data-depth="quick"]'));
+  showScreen('screen-topic');
+}
+
+function selectDepth(btn) {
+  document.querySelectorAll('.depth-btn').forEach(b => b.classList.remove('selected', 'btn-primary'));
+  btn.classList.add('selected', 'btn-primary');
+  btn.classList.remove('btn-secondary');
+  state.depth = btn.dataset.depth;
+  document.querySelectorAll('.depth-btn').forEach(b => {
+    if (b !== btn) b.classList.add('btn-secondary');
+  });
+}
+
+// ═══════════════════════════════════════════════════════
+// INTERVIEW START
+// ═══════════════════════════════════════════════════════
+
+function startInterview() {
+  const topic = document.getElementById('topic-input').value.trim();
+  if (!topic) {
+    toast('Describe what you want to build first');
+    return;
+  }
+  state.topic = topic;
+  state.context = document.getElementById('context-input').value.trim();
+  state.qaPairs = [];
+  state.questionCount = 0;
+
+  document.getElementById('interview-title').textContent = state.mode.label;
+
+  showScreen('screen-interview');
+  resetInterviewUI();
+  fetchNextQuestion();
+}
+
+function resetInterview() {
+  state.qaPairs = [];
+  state.questionCount = 0;
+  state.currentQuestion = '';
+}
+
+function resetInterviewUI() {
+  document.getElementById('answer-input').value = '';
+  document.getElementById('send-btn').disabled = true;
+  document.getElementById('progress-fill').style.width = '0%';
+  document.getElementById('history-panel').innerHTML = '';
+  document.getElementById('history-toggle').style.display = 'none';
+  document.getElementById('history-panel').classList.remove('open');
+}
+
+// ═══════════════════════════════════════════════════════
+// CLAUDE API
+// ═══════════════════════════════════════════════════════
+
+async function callClaude(messages, systemPrompt, model = 'claude-haiku-4-5-20251001', maxTokens = 512) {
+  const resp = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': state.apiKey,
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true'
+    },
+    body: JSON.stringify({
+      model,
+      max_tokens: maxTokens,
+      system: systemPrompt,
+      messages
+    })
+  });
+
+  if (!resp.ok) {
+    const err = await resp.json().catch(() => ({}));
+    throw new Error(err.error?.message || `API error ${resp.status}`);
+  }
+
+  const data = await resp.json();
+  return data.content[0].text.trim();
+}
+
+function buildSystemPrompt() {
+  const depthGuide = DEPTH_GUIDES[state.depth];
+  let prompt = state.mode.systemPrompt.replace('{DEPTH_GUIDE}', depthGuide);
+
+  prompt += `\n\nTopic Jakob wants to build: "${state.topic}"`;
+  if (state.context) {
+    prompt += `\n\nAdditional context Jakob provided: "${state.context}"`;
+  }
+  return prompt;
+}
+
+function buildMessages() {
+  const messages = [];
+
+  // Seed: ask for the first question
+  messages.push({
+    role: 'user',
+    content: `I want to build: ${state.topic}${state.context ? `\n\nContext: ${state.context}` : ''}\n\nPlease start the interview with your first question.`
+  });
+
+  // Interleave: assistant question, user answer
+  state.qaPairs.forEach((pair, i) => {
+    if (i === 0) {
+      // Replace the first user message's response with the first question
+      messages[0] = {
+        role: 'user',
+        content: `I want to build: ${state.topic}${state.context ? `\n\nContext: ${state.context}` : ''}\n\nPlease start the interview with your first question.`
+      };
+    }
+    messages.push({ role: 'assistant', content: pair.question });
+    messages.push({ role: 'user', content: pair.answer });
+  });
+
+  // If we have no pairs yet, just return the seed message
+  if (state.qaPairs.length === 0) {
+    return messages;
+  }
+
+  // Otherwise ask for next question
+  messages.push({
+    role: 'user',
+    content: 'Next question please, or say INTERVIEW_COMPLETE if you have enough.'
+  });
+
+  return messages;
+}
+
+async function fetchNextQuestion() {
+  setLoading(true);
+  stopSpeaking();
+
+  try {
+    const systemPrompt = buildSystemPrompt();
+    const messages = buildMessages();
+    const response = await callClaude(messages, systemPrompt);
+
+    if (response.includes('INTERVIEW_COMPLETE')) {
+      await finishInterview();
+      return;
+    }
+
+    state.currentQuestion = response;
+    state.questionCount++;
+    displayQuestion(response);
+  } catch (err) {
+    setLoading(false);
+    toast('Error: ' + err.message);
+    document.getElementById('question-text').textContent = 'Could not load question. Check your API key and try again.';
+  }
+}
+
+function displayQuestion(question) {
+  setLoading(false);
+
+  const num = state.questionCount;
+  const maxQ = state.depth === 'quick' ? 8 : state.depth === 'standard' ? 15 : 25;
+  const progress = Math.min((num / maxQ) * 100, 95);
+
+  document.getElementById('q-label').textContent = `QUESTION ${num}`;
+  document.getElementById('question-text').textContent = question;
+  document.getElementById('interview-sub').textContent = `Question ${num}`;
+  document.getElementById('progress-fill').style.width = progress + '%';
+
+  const histToggle = document.getElementById('history-toggle');
+  if (state.qaPairs.length > 0) {
+    histToggle.style.display = 'flex';
+    histToggle.textContent = `📋 ${state.qaPairs.length} previous answer${state.qaPairs.length > 1 ? 's' : ''}`;
+  }
+
+  if (state.tts) {
+    setTimeout(() => speakQuestion(), 300);
+  }
+
+  // Focus answer input
+  setTimeout(() => {
+    const input = document.getElementById('answer-input');
+    input.value = '';
+    input.style.height = '';
+    document.getElementById('send-btn').disabled = true;
+    // Don't auto-focus on mobile to avoid keyboard popping up unexpectedly
+  }, 100);
+}
+
+function setLoading(loading) {
+  state.isLoading = loading;
+  if (loading) {
+    document.getElementById('question-text').innerHTML = '<div class="loading-dots"><span></span><span></span><span></span></div>';
+    document.getElementById('q-label').textContent = 'THINKING...';
+    document.getElementById('send-btn').disabled = true;
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+// ANSWER SUBMISSION
+// ═══════════════════════════════════════════════════════
+
+function submitAnswer() {
+  const answer = document.getElementById('answer-input').value.trim();
+  if (!answer || state.isLoading) return;
+
+  stopListening();
+  stopSpeaking();
+
+  state.qaPairs.push({
+    question: state.currentQuestion,
+    answer: answer
+  });
+
+  updateHistory();
+  document.getElementById('answer-input').value = '';
+  document.getElementById('answer-input').style.height = '';
+  document.getElementById('send-btn').disabled = true;
+
+  fetchNextQuestion();
+}
+
+function answerKeyDown(e) {
+  // Cmd/Ctrl+Enter to submit
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+    e.preventDefault();
+    submitAnswer();
+  }
+}
+
+function autoResize(el) {
+  el.style.height = '';
+  el.style.height = Math.min(el.scrollHeight, 140) + 'px';
+}
+
+function updateHistory() {
+  const panel = document.getElementById('history-panel');
+  panel.innerHTML = state.qaPairs.map((pair, i) => `
+    <div class="history-item">
+      <div class="history-q">Q${i + 1}: ${pair.question}</div>
+      <div class="history-a">${pair.answer}</div>
+    </div>
+  `).join('');
+}
+
+function toggleHistory() {
+  document.getElementById('history-panel').classList.toggle('open');
+  const toggle = document.getElementById('history-toggle');
+  const isOpen = document.getElementById('history-panel').classList.contains('open');
+  toggle.textContent = isOpen
+    ? `📋 Hide answers`
+    : `📋 ${state.qaPairs.length} previous answer${state.qaPairs.length > 1 ? 's' : ''}`;
+}
+
+// ═══════════════════════════════════════════════════════
+// FINISH & OUTPUT
+// ═══════════════════════════════════════════════════════
+
+async function finishInterview() {
+  if (state.qaPairs.length === 0) {
+    toast('Answer at least one question first');
+    return;
+  }
+
+  stopListening();
+  stopSpeaking();
+
+  document.getElementById('progress-fill').style.width = '100%';
+  document.getElementById('output-sub').textContent = `${state.mode.label} · ${state.qaPairs.length} answers`;
+  showScreen('screen-output');
+  document.getElementById('output-area').innerHTML = `
+    <div style="text-align:center; padding:40px 20px">
+      <div class="loading-dots"><span></span><span></span><span></span></div>
+      <div style="margin-top:16px; color:var(--text-dim); font-size:14px">Generating your files...</div>
+    </div>`;
+
+  try {
+    const transcript = state.qaPairs.map((p, i) =>
+      `Q${i + 1}: ${p.question}\nA: ${p.answer}`
+    ).join('\n\n');
+
+    const prompt = `Topic: ${state.topic}\n\n${state.context ? `Context: ${state.context}\n\n` : ''}Interview transcript:\n\n${transcript}`;
+
+    const output = await callClaude(
+      [{ role: 'user', content: prompt }],
+      state.mode.outputPrompt,
+      'claude-sonnet-4-6',
+      4096
+    );
+
+    renderOutput(output);
+  } catch (err) {
+    document.getElementById('output-area').innerHTML = `
+      <div class="card" style="border-color:var(--danger)">
+        <div class="card-title">Generation failed</div>
+        <div class="card-desc">${err.message}</div>
+      </div>
+      <button class="btn btn-secondary" onclick="finishInterview()">Retry</button>`;
+  }
+}
+
+function renderOutput(text) {
+  // Try to split by FILE: markers for project mode
+  const fileSections = text.split(/^FILE:\s*/m).filter(Boolean);
+
+  let html = '';
+  state.outputSections = [];
+
+  if (fileSections.length > 1) {
+    // Project mode — multiple files
+    fileSections.forEach(section => {
+      const lines = section.split('\n');
+      const filename = lines[0].trim();
+      const content = lines.slice(1).join('\n').trim();
+      state.outputSections.push({ title: filename, content });
+      html += renderSection(filename, content, '📄');
+    });
+  } else {
+    // Single output
+    state.outputSections.push({ title: state.mode.label + ' Output', content: text });
+    html = renderSection(state.mode.label + ' Output', text, state.mode.icon);
+  }
+
+  // Add "Start New" button
+  html += `
+    <div style="margin-top:24px; display:flex; gap:10px; flex-wrap:wrap">
+      <button class="btn btn-primary" style="flex:1" onclick="startNew()">Start New Interview</button>
+    </div>
+    <div style="height:40px"></div>`;
+
+  document.getElementById('output-area').innerHTML = html;
+}
+
+function renderSection(title, content, icon = '📄') {
+  const id = 'section-' + Math.random().toString(36).slice(2);
+  return `
+    <div class="output-section">
+      <div class="output-section-header">
+        <div class="output-section-title">${icon} ${title}</div>
+        <button class="output-section-copy btn-sm" onclick="copySection('${id}', this)"
+          data-content="${encodeURIComponent(content)}">Copy</button>
+      </div>
+      <div class="output-content">
+        <pre id="${id}">${escapeHtml(content)}</pre>
+      </div>
+    </div>`;
+}
+
+function copySection(id, btn) {
+  const content = decodeURIComponent(btn.dataset.content);
+  navigator.clipboard.writeText(content).then(() => {
+    btn.textContent = '✓ Copied';
+    btn.classList.add('copied');
+    setTimeout(() => {
+      btn.textContent = 'Copy';
+      btn.classList.remove('copied');
+    }, 2000);
+  });
+}
+
+function copyAll() {
+  const all = state.outputSections.map(s => `# ${s.title}\n\n${s.content}`).join('\n\n---\n\n');
+  navigator.clipboard.writeText(all).then(() => toast('All content copied'));
+}
+
+function startNew() {
+  resetInterview();
+  showScreen('screen-mode');
+}
+
+function escapeHtml(str) {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+// ═══════════════════════════════════════════════════════
+// VOICE INPUT (Speech Recognition)
+// ═══════════════════════════════════════════════════════
+
+function initRecognition() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return null;
+
+  const r = new SR();
+  r.continuous = true;
+  r.interimResults = true;
+  r.lang = 'en-US';
+
+  let finalTranscript = '';
+  let interimTranscript = '';
+
+  r.onstart = () => {
+    isListening = true;
+    document.getElementById('mic-btn').classList.add('listening');
+    finalTranscript = document.getElementById('answer-input').value;
+  };
+
+  r.onresult = e => {
+    interimTranscript = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      if (e.results[i].isFinal) {
+        finalTranscript += e.results[i][0].transcript + ' ';
+      } else {
+        interimTranscript = e.results[i][0].transcript;
+      }
+    }
+
+    const combined = finalTranscript + interimTranscript;
+    document.getElementById('answer-input').value = combined;
+    autoResize(document.getElementById('answer-input'));
+    document.getElementById('send-btn').disabled = combined.trim() === '';
+
+    // Reset silence timer
+    if (state.autoStop) {
+      clearTimeout(silenceTimer);
+      silenceTimer = setTimeout(() => {
+        if (isListening) stopListening();
+      }, 3000);
+    }
+  };
+
+  r.onerror = e => {
+    if (e.error !== 'no-speech') {
+      toast('Mic error: ' + e.error);
+    }
+    stopListening();
+  };
+
+  r.onend = () => {
+    isListening = false;
+    document.getElementById('mic-btn').classList.remove('listening');
+    clearTimeout(silenceTimer);
+  };
+
+  return r;
+}
+
+function toggleMic() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    toast('Voice not supported on this browser. Try Chrome.');
+    return;
+  }
+
+  if (isListening) {
+    stopListening();
+  } else {
+    startListening();
+  }
+}
+
+function startListening() {
+  if (isListening) return;
+  recognition = initRecognition();
+  if (!recognition) return;
+  stopSpeaking();
+  recognition.start();
+}
+
+function stopListening() {
+  if (!isListening) return;
+  clearTimeout(silenceTimer);
+  if (recognition) {
+    recognition.stop();
+    recognition = null;
+  }
+  isListening = false;
+  document.getElementById('mic-btn').classList.remove('listening');
+}
+
+// ═══════════════════════════════════════════════════════
+// VOICE OUTPUT (Text-to-Speech)
+// ═══════════════════════════════════════════════════════
+
+function speakQuestion() {
+  if (!synth) return;
+  const text = document.getElementById('question-text').textContent;
+  if (!text || text.includes('●')) return; // loading state
+
+  stopSpeaking();
+  const utt = new SpeechSynthesisUtterance(text);
+  utt.rate = 0.95;
+  utt.pitch = 1;
+  utt.volume = 1;
+  synth.speak(utt);
+}
+
+function stopSpeaking() {
+  if (synth && synth.speaking) synth.cancel();
+}
+
+// ═══════════════════════════════════════════════════════
+// TOAST
+// ═══════════════════════════════════════════════════════
+
+let toastTimer = null;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3000);
+}
+
+</script>
+</body>
+</html>
